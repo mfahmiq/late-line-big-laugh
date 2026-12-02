@@ -15,7 +15,12 @@ tournament, judged against the published judge brief in weight order
 (see TOURNAMENT.md). The tournament compared candidates two at a time
 on: (1) one-line excuse for being late to work, (2) sharper/funnier
 twist landing in the line itself, (3) fresh and surprising, not stock,
-(4) short and punchy, (5) straight-faced and believable.
+(4) short and punchy, (5) straight-faced and believable. In the final
+it beat candidate #19 (the neighbour apologising to his own boss for
+the same lateness) on the sharper twist — splitting the worker into a
+brain that clocked in and a body that stayed home — the fresher
+premise, and the tighter 79-character line, so this entry keeps the
+dream-clock-in premise and nothing else.
 
 Python 3, standard library only. Deterministic: the line is a
 constant, so every run produces the identical entry.
@@ -42,8 +47,14 @@ def verify(text: str) -> list[str]:
         problems.append("entry is empty")
     if not text.strip():
         problems.append("entry is only whitespace")
+    if text != text.strip():
+        problems.append("entry has leading or trailing whitespace")
     if len(text) > MAX_CHARS:
         problems.append(f"entry is {len(text)} chars, over the 140 limit")
+    if len(text.encode("utf-8")) > MAX_CHARS:
+        problems.append(
+            f"entry is {len(text.encode('utf-8'))} bytes, over the 140 limit"
+        )
     if "\n" in text.rstrip("\n") or "\r" in text:
         problems.append("entry is not a single line")
     try:
@@ -66,17 +77,33 @@ def main() -> int:
 
     out_path.write_text(ENTRY + "\n", encoding="utf-8")
 
-    # Re-read what was actually written and verify the file on disk.
+    # Re-read what was actually written and verify the file on disk:
+    # the exact bytes must be the entry plus one newline, so a
+    # truncated, padded, or trailing-space-only write is caught here.
     written = out_path.read_text(encoding="utf-8")
+    expected_bytes = (ENTRY + "\n").encode("utf-8")
+    if out_path.read_bytes() != expected_bytes:
+        print(
+            f"FAIL (on disk): file is {len(out_path.read_bytes())} bytes, "
+            f"expected {len(expected_bytes)}",
+            file=sys.stderr,
+        )
+        return 1
     disk_problems = verify(written.rstrip("\n"))
     if disk_problems:
         for problem in disk_problems:
             print(f"FAIL (on disk): {problem}", file=sys.stderr)
         return 1
 
-    print(f"Wrote {out_path} ({len(ENTRY)} chars, 1 line)")
+    print(
+        f"Wrote {out_path} ({len(ENTRY)} chars, "
+        f"{len(ENTRY.encode('utf-8'))} bytes, 1 line)"
+    )
     print(f"Entry: {ENTRY}")
-    print("Gate check: PASS (UTF-8, 1-140 chars, single line, non-blank)")
+    print(
+        "Gate check: PASS (UTF-8, 1-140 chars, single line, non-blank, "
+        "no leading/trailing whitespace, byte-exact on disk)"
+    )
     return 0
 
 
